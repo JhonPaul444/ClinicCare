@@ -802,6 +802,48 @@
         } catch(error) { showFeedback(error.message,'error'); }
     };
 
+    const printMedicalRecord = (data) => {
+        const printWindow=window.open('','_blank');
+        if(!printWindow){showFeedback('Allow pop-ups for ClinicCare to print this medical record.','warning');return;}
+        printWindow.opener=null;
+        const document=printWindow.document;
+        document.documentElement.lang='en';
+        const charset=document.createElement('meta');charset.setAttribute('charset','utf-8');document.head.append(charset);
+        const title=document.createElement('title');title.textContent='ClinicCare Medical Record';document.head.append(title);
+        const styles=document.createElement('style');
+        styles.textContent=`@page{size:A4;margin:18mm}*{box-sizing:border-box}html{background:#fff;color:#243247;font-family:Arial,Helvetica,sans-serif}body{max-width:174mm;margin:0 auto;padding:0;background:#fff;font-size:11pt;line-height:1.55}.print-header{padding:0 0 14pt;border-bottom:2pt solid #2f63df}.clinic-name{margin:0;color:#2853b8;font-size:22pt;font-weight:700;letter-spacing:.02em}.document-title{margin:3pt 0 0;color:#6c7a8c;font-size:10pt;letter-spacing:.12em;text-transform:uppercase}.patient-heading{margin:22pt 0 4pt;color:#1f2d43;font-size:19pt}.patient-label{margin:0;color:#738493;font-size:9pt}.record-meta{display:grid;grid-template-columns:1fr 1fr;gap:12pt 18pt;margin:19pt 0 22pt;padding:13pt 15pt;border:1px solid #dfe7f0;border-radius:7pt;background:#f8faff}.meta-item{min-width:0}.meta-label{display:block;margin-bottom:2pt;color:#738493;font-size:8pt;font-weight:700;letter-spacing:.06em;text-transform:uppercase}.meta-value{color:#26364e;font-size:10.5pt;font-weight:600;overflow-wrap:anywhere}.record-section{margin:0 0 14pt;padding:13pt 15pt;border:1px solid #dfe7f0;border-radius:7pt;background:#fff;break-inside:avoid;page-break-inside:avoid}.record-section h2{margin:0 0 7pt;color:#2853b8;font-size:10pt;letter-spacing:.08em;text-transform:uppercase}.record-section p{min-height:14pt;margin:0;color:#26364e;font-size:11pt;white-space:pre-wrap;overflow-wrap:anywhere}.signature{display:grid;grid-template-columns:1fr 65mm;gap:16pt;align-items:end;margin-top:45pt;break-inside:avoid;page-break-inside:avoid}.signature-line{height:25pt;border-bottom:1px solid #475569}.signature-label{margin-top:5pt;color:#66768a;font-size:8.5pt}.print-disclaimer{margin-top:19pt;color:#8794a2;font-size:8pt}@media print{html,body{width:auto;max-width:none;margin:0;padding:0;background:#fff!important;color:#172b3a!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}nav,aside,button,.modal-controls,.print-toolbar{display:none!important}.record-meta,.record-section,.signature{break-inside:avoid;page-break-inside:avoid}.record-section{box-shadow:none}}`;
+        document.head.append(styles);
+        const body=document.body;body.replaceChildren();
+        const value=(item,fallback='—')=>String(item??'').trim()||fallback;
+        const formatPrintedDate=(item)=>{
+            if(!item)return '—';
+            const [year,month,day]=String(item).slice(0,10).split('-').map(Number);
+            if(!year||!month||!day)return String(item);
+            return new Date(year,month-1,day).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'});
+        };
+        const heading=document.createElement('header');heading.className='print-header';
+        const clinic=document.createElement('p');clinic.className='clinic-name';clinic.textContent='ClinicCare';
+        const subtitle=document.createElement('p');subtitle.className='document-title';subtitle.textContent='Patient medical record';heading.append(clinic,subtitle);body.append(heading);
+        const patientHeading=document.createElement('h1');patientHeading.className='patient-heading';patientHeading.textContent=value(data.patient_name);body.append(patientHeading);
+        const patientLabel=document.createElement('p');patientLabel.className='patient-label';patientLabel.textContent='Confidential patient record';body.append(patientLabel);
+        const metadata=document.createElement('section');metadata.className='record-meta';
+        const addMeta=(labelText,valueText)=>{const item=document.createElement('div');item.className='meta-item';const label=document.createElement('span');label.className='meta-label';label.textContent=labelText;const content=document.createElement('span');content.className='meta-value';content.textContent=valueText;item.append(label,content);metadata.append(item);};
+        addMeta('Consultation date',formatPrintedDate(data.consultation_date));
+        addMeta('Doctor',value(data.doctor_name));
+        addMeta('Date printed',new Date().toLocaleString(undefined,{dateStyle:'long',timeStyle:'short'}));
+        body.append(metadata);
+        const addRecordSection=(labelText,contentText)=>{const section=document.createElement('section');section.className='record-section';const label=document.createElement('h2');label.textContent=labelText;const content=document.createElement('p');content.textContent=contentText;section.append(label,content);body.append(section);};
+        addRecordSection('Diagnosis',value(data.diagnosis));
+        addRecordSection('Treatment',value(data.treatment));
+        addRecordSection('Notes',value(data.notes,'No notes recorded.'));
+        const signature=document.createElement('section');signature.className='signature';
+        const signatureArea=document.createElement('div');const signatureRule=document.createElement('div');signatureRule.className='signature-line';const signatureCaption=document.createElement('div');signatureCaption.className='signature-label';signatureCaption.textContent="Doctor's signature";signatureArea.append(signatureRule,signatureCaption);
+        const doctorArea=document.createElement('div');const doctorRule=document.createElement('div');doctorRule.className='signature-line';const doctorCaption=document.createElement('div');doctorCaption.className='signature-label';doctorCaption.textContent='Printed doctor name';doctorArea.append(doctorRule,doctorCaption);signature.append(signatureArea,doctorArea);body.append(signature);
+        const disclaimer=document.createElement('p');disclaimer.className='print-disclaimer';disclaimer.textContent='This document contains confidential health information. Handle and store it securely.';body.append(disclaimer);
+        document.close();
+        window.setTimeout(()=>{printWindow.focus();printWindow.print();},250);
+    };
+
     const openDetails = async (row) => {
         const idKey=({patients:'patient_id',appointments:'appointment_id','medical-records':'record_id'})[pageType];
         try {
@@ -871,7 +913,13 @@
                 ]);
                 appendSection(`${configs[pageType].title} information`,fields);
             }
-            shell.append(content); dialog.append(shell);
+            shell.append(content);
+            if(pageType==='medical-records'&&role==='Doctor'){
+                const actions=document.createElement('footer');actions.className='detail-dialog-actions';
+                const printButton=document.createElement('button');printButton.type='button';printButton.className='btn btn-primary';printButton.textContent='Print Record';
+                printButton.addEventListener('click',()=>printMedicalRecord(data));actions.append(printButton);shell.append(actions);
+            }
+            dialog.append(shell);
             dialog.addEventListener('click',(event)=>{if(event.target===dialog)dialog.close();});
             dialog.addEventListener('close',()=>dialog.remove()); document.body.append(dialog); dialog.showModal(); close.focus();
         } catch(error) { showFeedback(error.message,'error'); }
